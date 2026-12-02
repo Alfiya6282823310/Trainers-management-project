@@ -57,8 +57,33 @@ class Session(models.Model):
         ]
 
     def clean(self):
+        # Validate date range
         if self.end_date and self.start_date and self.end_date < self.start_date:
-            raise ValidationError({"end_date": "End date cannot be before start date."})
+            raise ValidationError({
+                "end_date": "End date cannot be before start date."
+            })
+
+        # Check overlapping assignments for the same trainer and time slot
+        if (
+            self.trainer_id
+            and self.time_slot
+            and self.start_date
+            and self.end_date
+        ):
+            overlapping_sessions = Session.objects.filter(
+                trainer_id=self.trainer_id,
+                time_slot=self.time_slot,
+                start_date__lte=self.end_date,
+                end_date__gte=self.start_date,
+            ).exclude(pk=self.pk)
+
+            if overlapping_sessions.exists():
+                raise ValidationError({
+                    "time_slot": (
+                        "This trainer already has another batch assigned "
+                        "to this time slot during the selected date range."
+                    )
+                })
 
     def save(self, *args, **kwargs):
         self.full_clean()
